@@ -56,10 +56,25 @@ jobs:
       - name: Build dashboard + extension
         run: pnpm build
 
-      - name: Install FFmpeg (pinned 9.x static, same class as CI)
+      - name: Install FFmpeg (BtbN latest via API, never a hardcoded asset name)
         shell: pwsh
         run: |
-          Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n9.0-latest-win64-gpl-9.0.zip" -OutFile "$env:RUNNER_TEMP\ffmpeg.zip"
+          # BtbN drops old versioned assets from the rolling 'latest' release
+          # (the hardcoded n9.0 zip 404s once n9.1 ships), so resolve the
+          # asset from the release API instead of constructing its URL.
+          $release = Invoke-RestMethod -Uri "https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/tags/latest" -Headers @{ 'User-Agent' = 'lmd-release' }
+          $asset = $release.assets | Where-Object { $_.name -eq 'ffmpeg-master-latest-win64-gpl.zip' } | Select-Object -First 1
+          if (-not $asset) {
+            $candidates = foreach ($candidate in $release.assets) {
+              if ($candidate.name -match '^ffmpeg-n([\d.]+)-latest-win64-gpl-[\d.]+\.zip$') {
+                [pscustomobject]@{ Asset = $candidate; Version = [version]$Matches[1] }
+              }
+            }
+            $asset = $candidates | Sort-Object Version -Descending | Select-Object -First 1 -ExpandProperty Asset
+          }
+          if (-not $asset) { throw "no suitable win64-gpl FFmpeg asset in BtbN latest release" }
+          Write-Host "FFmpeg asset: $($asset.name)"
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile "$env:RUNNER_TEMP\ffmpeg.zip"
           Expand-Archive -Path "$env:RUNNER_TEMP\ffmpeg.zip" -DestinationPath "$env:RUNNER_TEMP\ffmpeg"
           $bin = Get-ChildItem -Path "$env:RUNNER_TEMP\ffmpeg" -Recurse -Filter "ffmpeg.exe" | Select-Object -First 1 -ExpandProperty DirectoryName
           "LMD_FFMPEG_EXE=$bin\ffmpeg.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
