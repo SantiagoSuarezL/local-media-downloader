@@ -35,7 +35,7 @@
 
 - **Post-MVP Sesión 38 — Error rancio en COMPLETED (reporte de app instalada v0.1.1):** job al 100% mostrando `SOURCE_UNAVAILABLE` de un intento anterior (el reintento automático completó pero `transition()` nunca limpiaba errores). `CASE WHEN COMPLETED THEN NULL` centralizado + tests. **v0.1.2 publicado** (Regla 17.14). Ver `session_log.md` Sesión 38.
 
-- **Post-MVP Sesión 39 — Extensión cross-browser + firma + FFmpeg por API:** manifiesto único `scripts`+`service_worker`, Gecko ID estable, `web-ext` (lint/build/sign AMO unlisted) en vez de `Compress-Archive`, validador de entradas crudas; assets FFmpeg de BtbN resueltos vía API en release y CI (el `n9.0` hardcodeado daba 404). Bump 0.1.4 (no reusar la 0.1.3 ya registrada en AMO) + tag `v0.1.4` → **Release publicada con XPI firmada**, instalada OK en Firefox (usuario). README reescrito para lector nuevo + banner Braille de arranque verificado en runtime (ambos pendientes de commit). Reglas 17.15/17.16/17.17. Ver `session_log.md` Sesión 39.
+- **Post-MVP Sesión 39 — Extensión cross-browser + firma + FFmpeg por API:** manifiesto único `scripts`+`service_worker`, Gecko ID estable, `web-ext` (lint/build/sign AMO unlisted) en vez de `Compress-Archive`, validador de entradas crudas; assets FFmpeg de BtbN resueltos vía API en release y CI (el `n9.0` hardcodeado daba 404). Bump 0.1.4 (no reusar la 0.1.3 ya registrada en AMO) + tag `v0.1.4` → **Release publicada con XPI firmada**, instalada OK en Firefox (usuario). README reescrito para lector nuevo + banner Braille de arranque verificado en runtime (confirmado visualmente por el usuario desde `Start-LMD.bat`); **v0.1.5 publicado** con el banner en el instalador (commit `68d9949`). Reglas 17.15/17.16/17.17. Ver `session_log.md` Sesión 39.
 
 ---
 
