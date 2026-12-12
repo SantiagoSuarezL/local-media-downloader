@@ -34,7 +34,7 @@ def _load_validator() -> ModuleType:
 validator = _load_validator()
 
 MANIFEST = {
-    "version": "0.1.3",
+    "version": "0.1.4",
     "background": {
         "scripts": ["src/background/index.js"],
         "service_worker": "src/background/index.js",
@@ -125,7 +125,7 @@ def _write_good_zip(path: Path) -> None:
 def test_good_zip_validates(tmp_path: Path) -> None:
     archive = tmp_path / "extension.zip"
     _write_good_zip(archive)
-    assert validator.validate_zip(archive, "0.1.3") == []
+    assert validator.validate_zip(archive, "0.1.4") == []
 
 
 def test_backslash_entries_are_rejected_from_raw_names(tmp_path: Path) -> None:
@@ -140,7 +140,7 @@ def test_backslash_entries_are_rejected_from_raw_names(tmp_path: Path) -> None:
     names = validator.raw_entry_names(archive.read_bytes())
     assert "src\\popup\\index.html" in names
 
-    errors = validator.validate_zip(archive, "0.1.3")
+    errors = validator.validate_zip(archive, "0.1.4")
     assert any("backslash" in error for error in errors)
 
 
@@ -148,7 +148,7 @@ def test_missing_manifest_references_are_reported(tmp_path: Path) -> None:
     archive = tmp_path / "extension.zip"
     with zipfile.ZipFile(archive, "w") as zf:
         zf.writestr("manifest.json", json.dumps(MANIFEST))
-    errors = validator.validate_zip(archive, "0.1.3")
+    errors = validator.validate_zip(archive, "0.1.4")
     assert any("missing file" in error for error in errors)
 
 
@@ -163,7 +163,7 @@ def test_missing_manifest_references_are_reported(tmp_path: Path) -> None:
     ],
 )
 def test_dangerous_entries_are_rejected(entries: list[str]) -> None:
-    errors = validator.validate_entries(["manifest.json", *entries], MANIFEST, "0.1.3")
+    errors = validator.validate_entries(["manifest.json", *entries], MANIFEST, "0.1.4")
     assert errors
 
 
