@@ -113,15 +113,30 @@ a one-time developer fee.)
 
 ### The browser extension
 
-1. Build it once (`pnpm build` already did) and load
-   `apps/extension/dist` as an unpacked extension:
-   - Chrome/Edge/Brave: `chrome://extensions` → developer mode →
-     *Load unpacked*.
-   - Firefox: `about:debugging` → *Load temporary add-on* → any file in
-     `apps/extension/dist`.
-2. Pin it. The popup shows **Connected** when the service is running.
-3. On any video page, click the extension → *Open in Local Media Downloader*:
+From a release download:
+
+- **Chrome/Edge/Brave:** download `LocalMediaDownloader-extension-<version>.zip`,
+  unzip it, open `chrome://extensions`, enable developer mode, choose
+  *Load unpacked*, and pick the folder containing `manifest.json`.
+- **Firefox:** download `LocalMediaDownloader-extension-firefox-<version>.xpi`,
+  open `about:addons`, choose *Install Add-on From File…*, and pick the file.
+  Releases ship a Mozilla-signed XPI when AMO signing is configured. An
+  `-unsigned.xpi` artifact is for development only: stock Firefox refuses
+  unsigned extensions permanently (LibreWolf accepts them with
+  `xpinstall.signatures.required=false`, or use *Load Temporary Add-on* in
+  `about:debugging`, which does not survive a restart).
+
+From source (development): `pnpm build` already built it — load
+`apps/extension/dist` the same way (unpacked in Chromium,
+*Load Temporary Add-on* → `apps/extension/dist/manifest.json` in Firefox).
+
+1. Pin it. The popup shows **Connected** when the service is running.
+2. On any video page, click the extension → *Open in Local Media Downloader*:
    the dashboard opens with Resolve pre-filled with that URL.
+
+Compatibility verified so far: Chromium (Chrome/Edge/Brave/Thorium class) and
+LibreWolf. Stock Firefox follows the same signed-XPI path but is marked below
+as expected, not yet verified.
 
 The extension only ever talks to `127.0.0.1`/`localhost` — its permission set
 is `activeTab` + `storage`, nothing else.

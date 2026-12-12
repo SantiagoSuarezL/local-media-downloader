@@ -9,9 +9,7 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
-permissions:
-  contents: write # publishing the GitHub Release on tags
-
+# Permissions are scoped per job below: build is read-only, publish writes.
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
@@ -20,6 +18,8 @@ jobs:
   build:
     name: installer + extension (windows)
     runs-on: windows-latest
+    permissions:
+      contents: read
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
@@ -28,9 +28,11 @@ jobs:
         id: version
         shell: pwsh
         run: |
+          $pkgVersion = (Get-Content package.json -Raw | ConvertFrom-Json).version
           $v = $env:GITHUB_REF_NAME
-          if ($env:GITHUB_REF_TYPE -ne 'tag' -or [string]::IsNullOrEmpty($v)) { $v = '0.1.0' }
+          if ($env:GITHUB_REF_TYPE -ne 'tag' -or [string]::IsNullOrEmpty($v)) { $v = $pkgVersion }
           $v = $v -replace '^v', ''
+          if ($v -ne $pkgVersion) { throw "tag version $v does not match package.json version $pkgVersion" }
           "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Install uv
@@ -132,12 +134,57 @@ jobs:
           if (-not $iscc) { throw 'ISCC.exe not found after installing Inno Setup' }
           & $iscc "/DMyAppVersion=${{ steps.version.outputs.version }}" packaging/installer.iss
 
-      - name: Zip the extension
+      - name: Lint, package and validate the extension
         shell: pwsh
         run: |
-          $zip = "dist/LocalMediaDownloader-extension-${{ steps.version.outputs.version }}.zip"
-          if (Test-Path $zip) { Remove-Item $zip -Force }
-          Compress-Archive -Path apps/extension/dist/* -DestinationPath $zip
+          # web-ext, not Compress-Archive: entries must use ZIP-spec '/'
+          # separators. Compress-Archive on Windows wrote 'src\popup\...' and
+          # Firefox then reported the popup/icons as missing files (the v0.1.2
+          # incident). The validator reads raw central-directory names so the
+          # regression cannot hide behind separator normalization again.
+          # NB: pnpm --filter exec runs inside apps/extension, so paths are
+          # relative to the package dir, not the repo root.
+          pnpm --filter @lmd/extension exec web-ext lint --source-dir ./dist
+          if ($LASTEXITCODE -ne 0) { throw "web-ext lint failed" }
+          $ver = '${{ steps.version.outputs.version }}'
+          pnpm --filter @lmd/extension exec web-ext build --source-dir ./dist --artifacts-dir ../../dist/extension-artifacts --overwrite-dest --filename "LocalMediaDownloader-extension-$ver.zip"
+          if ($LASTEXITCODE -ne 0) { throw "web-ext build failed" }
+          $builtItem = Get-ChildItem 'dist/extension-artifacts/*.zip' | Select-Object -First 1
+          if (-not $builtItem) { throw "web-ext build produced no .zip" }
+          $built = $builtItem.FullName
+          uv run python packaging/validate_extension.py $built --version $ver
+          if ($LASTEXITCODE -ne 0) { throw "extension artifact validation failed" }
+          Copy-Item $built "dist/LocalMediaDownloader-extension-$ver.zip"
+          # Same bytes, Firefox flavour. Stays '-unsigned' unless the AMO
+          # signing step below replaces it with a signed .xpi.
+          Copy-Item $built "dist/LocalMediaDownloader-extension-firefox-$ver-unsigned.xpi"
+
+      - name: Check AMO signing secrets
+        id: amo
+        shell: pwsh
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          $configured = -not ([string]::IsNullOrWhiteSpace($env:AMO_JWT_ISSUER) -and [string]::IsNullOrWhiteSpace($env:AMO_JWT_SECRET))
+          "configured=$($configured.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Sign the Firefox extension (AMO unlisted)
+        if: steps.amo.outputs.configured == 'true'
+        shell: pwsh
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          $ver = '${{ steps.version.outputs.version }}'
+          pnpm --filter @lmd/extension exec web-ext sign --source-dir ./dist --artifacts-dir ../../dist/extension-signed --channel=unlisted --api-key $env:AMO_JWT_ISSUER --api-secret $env:AMO_JWT_SECRET --no-input
+          if ($LASTEXITCODE -ne 0) { throw "AMO signing failed; refusing to substitute the unsigned artifact" }
+          $signed = Get-ChildItem 'dist/extension-signed/*.xpi' | Select-Object -First 1
+          if (-not $signed) { throw "web-ext sign produced no .xpi" }
+          uv run python packaging/validate_extension.py $signed.FullName --version $ver
+          if ($LASTEXITCODE -ne 0) { throw "signed extension failed validation" }
+          Copy-Item $signed.FullName "dist/LocalMediaDownloader-extension-firefox-$ver.xpi" -Force
+          Remove-Item "dist/LocalMediaDownloader-extension-firefox-$ver-unsigned.xpi" -ErrorAction SilentlyContinue
 
       - name: Stage release files flat
         shell: pwsh
@@ -151,7 +198,10 @@ jobs:
           New-Item -ItemType Directory -Force -Path release-out | Out-Null
           Copy-Item -Path 'dist/installer/*.exe' -Destination release-out
           Copy-Item -Path 'dist/LocalMediaDownloader-extension-*.zip' -Destination release-out
-          if (-not (Get-ChildItem -Path release-out)) { throw 'no release files staged' }
+          Copy-Item -Path 'dist/LocalMediaDownloader-extension-firefox-*.xpi' -Destination release-out
+          $staged = Get-ChildItem -Path release-out -File
+          if (-not $staged) { throw 'no release files staged' }
+          $staged | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path -Path $_.Path -Leaf)" } | Out-File -FilePath release-out/SHA256SUMS.txt -Encoding utf8
           Get-ChildItem -Path release-out | ForEach-Object { "$($_.Name)  $($_.Length) bytes" }
 
       - name: Upload artifacts
@@ -166,6 +216,8 @@ jobs:
     needs: build
     if: github.ref_type == 'tag'
     runs-on: windows-latest
+    permissions:
+      contents: write # publishing the GitHub Release on tags
     steps:
       - uses: actions/download-artifact@v4
         with:
