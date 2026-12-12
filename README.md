@@ -22,16 +22,161 @@ the page you are watching with one click.
   strict Host/Origin checks, no secrets in logs.
 - **Extension** — one click on any page sends its URL to the dashboard.
 
-## Requirements
+## Quick start — Windows (prebuilt installer)
 
-- Windows, macOS or Linux
+This is the path for using the app without touching code or a terminal.
+You need **nothing** preinstalled: the installer bundles Python, yt-dlp,
+Deno, FFmpeg/FFprobe and the dashboard.
+
+1. **Download the installer** from the
+   [latest release](https://github.com/SantiagoSuarezL/local-media-downloader/releases/latest):
+   `LocalMediaDownloader-<version>-win-x64.exe`. (Every asset in the release
+   is listed with its SHA-256 in `SHA256SUMS.txt` if you want to verify the
+   download.)
+2. **Run it.** The binary is not commercially code-signed, so SmartScreen
+   shows *Windows protected your PC*: click **More info → Run anyway**. This
+   is expected for an independently published open-source binary — the same
+   files are built from this public repository by GitHub Actions. Keep the
+   desktop icon option checked.
+3. **Start the app** by double-clicking the *Local Media Downloader* desktop
+   icon. A console window opens and **that window is the service**: the API
+   and the dashboard run in one process. Leave it open while you use the app;
+   closing it (or `Ctrl+C`) stops the service, and the extension will then
+   show **Offline**. To use the dashboard directly, open
+   <http://127.0.0.1:8765/> in your browser.
+4. **Install the browser extension** — the next section. Chromium and
+   Firefox install extensions differently, so the steps differ.
+5. **Use it** — see [Using the app](#using-the-app).
+
+### Updating the installed app
+
+Download the new release's installer and run it over the existing install.
+Your settings, history and the app's data in
+`%APPDATA%\Local Media Downloader` are preserved. Uninstalling (Windows
+Settings → Apps) removes the app **and** that data folder.
+
+## Browser extension
+
+The extension is a small popup: it checks whether the local service is
+reachable and, when you click *Open in Local Media Downloader*, opens the
+dashboard with the current page's URL pre-filled in Resolve. It only ever
+talks to `127.0.0.1`/`localhost`, its permission set is `activeTab` +
+`storage` and nothing else, and the page URL leaves the browser only when
+you click that button.
+
+A release contains **two different artifacts**, because the browsers install
+extensions differently:
+
+### Chromium browsers — Chrome, Edge, Brave, Thorium
+
+Download `LocalMediaDownloader-extension-<version>.zip` and:
+
+1. Right-click it → *Extract All…* (any destination; keep the extracted
+   folder — the unpacked extension loads from it).
+2. Open your browser's extensions page — `chrome://extensions` (Edge:
+   `edge://extensions`, Brave: `brave://extensions`) — and enable
+   **Developer mode**.
+3. Click **Load unpacked** and select the extracted folder that contains
+   `manifest.json` (the folder itself, not the ZIP).
+4. Pin the toolbar icon. The popup shows **Connected** while the service
+   runs.
+
+To update: download the new ZIP, extract it (over the old folder is fine),
+then click the **Reload** button on the extension's card.
+
+### Firefox and LibreWolf
+
+Download `LocalMediaDownloader-extension-firefox-<version>.xpi` (a
+Mozilla-signed add-on) and:
+
+1. Open `about:addons` in Firefox (LibreWolf: same page).
+2. Click the gear icon → **Install Add-on From File…** and select the `.xpi`
+   (dragging the file onto the `about:addons` page works too).
+3. Accept the permissions prompt. On Firefox 140+ it also describes the
+   data the extension transmits: the current page URL, sent to your local
+   service only when you click the popup button.
+4. Pin the extension to the toolbar. It survives browser restarts like any
+   normally installed add-on.
+
+To update: download the new signed `.xpi` and install it from file again —
+the stable add-on ID updates the existing install in place and keeps its
+settings.
+
+> **About `-unsigned.xpi` artifacts:** releases only ship one when Mozilla
+> signing is not configured. Those are development builds: stock Firefox
+> refuses unsigned add-ons permanently. LibreWolf can install them with
+> `xpinstall.signatures.required=false`, and any Firefox can load one
+> temporarily via `about:debugging` → *Load Temporary Add-on* (gone after a
+> restart). End users should use the signed `.xpi`.
+
+### Using the popup
+
+- **Connected / Offline** shows whether <http://127.0.0.1:8765/> answers.
+  If the service runs on a custom port, set its address in the popup's
+  service field and save.
+- **Open in Local Media Downloader** sends the active tab's URL; the manual
+  URL field does the same for a pasted link. Both need a valid media URL
+  and a connected service.
+
+### Compatibility
+
+| Browser family | Artifact | Verified |
+|---|---|---|
+| Chrome / Edge / Brave / Thorium | extension ZIP, loaded unpacked | Chrome-class verified (incl. Thorium); Edge/Brave use the identical mechanism |
+| Firefox | signed `.xpi` | Verified with the 0.1.4 signed release |
+| LibreWolf | signed `.xpi` | Verified |
+
+## Using the app
+
+### Downloading a video
+
+1. **Resolve** — paste a URL (or use the extension) and resolve it to see
+   title, duration and available formats.
+2. **Create the job** — pick an intent (e.g. *best available video*, an audio
+   MP3, or a preset) and submit. Adjust trim/resize/crop/codec options if you
+   need them.
+3. **Watch it run** — the Jobs view shows live progress, stage
+   (download → process → validate → commit) and a cancel button while active.
+4. **Collect the file** — finished media lands in
+   `~/Downloads/Local Media Downloader/` by default. Organize it with
+   `flat` / `by_extractor` / `by_date` output rules (Settings or
+   `LMD_OUTPUT_RULE`).
+
+### Starting and stopping
+
+- **Installed app:** the desktop icon launches the service in its console
+  window; close the window or press `Ctrl+C` to stop.
+- **From source:** double-click `Start-LMD.bat` (see
+  [Run from source](#run-from-source)) — it reuses an already-running
+  service instead of starting a second copy.
+
+## Privacy & security
+
+- The service binds to **loopback only** (`127.0.0.1`); a non-loopback bind
+  refuses to start. Nothing is exposed to your LAN or the internet.
+- A per-installation token (created on first start, never logged) guards
+  every API call; `Host`/`Origin` are validated on each request.
+- No accounts, no telemetry, no cloud processing: downloads run on your
+  machine, and the dashboard works fully offline.
+- Retention is automatic: full source URLs are redacted after 7 days (a
+  SHA-256 hash remains for dedupe), history is kept 30 days, and temporary
+  job folders are cleaned after 24 hours (all tunable in
+  [Configuration](#configuration)).
+
+## Run from source
+
+For developers, and for macOS/Linux (the prebuilt installer is Windows-only
+for now).
+
+### Requirements
+
 - [uv](https://docs.astral.sh/uv/) (brings Python 3.12+ and every backend
   dependency: yt-dlp, curl-cffi — TLS impersonation some sites require — etc.)
 - Node.js >= 22 with pnpm (builds the dashboard and the extension; also brings
   Deno, the JS runtime yt-dlp needs internally)
 - FFmpeg + FFprobe on your `PATH` (or point `LMD_FFMPEG`/`LMD_FFPROBE` at them)
 
-## First-time setup
+### First-time setup
 
 ```bash
 uv sync          # Python environment + backend (editable)
@@ -43,7 +188,7 @@ That is all: on first start the service creates its own `data/` directory
 (SQLite database, job folders, logs) and a per-installation token. There is no
 login screen — the token is handed to the dashboard automatically.
 
-## Run
+### Run
 
 ```bash
 uv run --package local-media-downloader-api python -m local_media_downloader
@@ -52,94 +197,14 @@ uv run --package local-media-downloader-api python -m local_media_downloader
 Then open **http://127.0.0.1:8765/**. You should see the dashboard with a
 green service status. `Ctrl+C` stops the service in about a second.
 
-### Daily use (double-click, no commands)
+Or double-click **`Start-LMD.bat`** for daily use from a clone: it skips
+starting a second copy if the service already answers, builds the dashboard
+first if missing (`pnpm build`), starts the single service process and opens
+the browser when ready. Keep that window open while you use it.
 
-Double-click **`Start-LMD.bat`**: it skips starting a second copy if the
-service already answers, builds the dashboard first if missing
-(`pnpm build`), starts the single service process (API + dashboard) and opens
-the browser when ready. Keep that window open while you use it; `Ctrl+C`
-stops it. Both launcher files are versioned, so anyone who clones the repo
-gets them — but cloning still requires the [Requirements](#requirements)
-toolchain (uv, Node + pnpm, FFmpeg) plus the one-time setup below. For people
-who don't program, the real path is a prebuilt installer with everything
-inside (see `packaging/`), not a clone.
-
-### Install from a release (no code, no toolchain)
-
-Every `v*` tag publishes ready-to-use files on the
-[Releases page](https://github.com/SantiagoSuarezL/local-media-downloader/releases):
-
-1. **Backend** — download and run the installer
-   (`LocalMediaDownloader-*-win-x64.exe`). The binary is not code-signed, so
-   SmartScreen shows *Windows protected your PC*: click **More info → Run
-   anyway**. Keep the desktop icon checked.
-2. **Daily start** — double-click the *Local Media Downloader* desktop icon.
-   A console window opens: that window **is** the service (API + dashboard
-   in one process). Leave it open while you use the app — closing it stops
-   the service and the extension will say **Offline**. Open
-   <http://127.0.0.1:8765/> in your browser, or just use the extension (it
-   opens the dashboard for you).
-3. **Extension** — download the extension zip, right-click → *Extract All*,
-   then load the extracted **folder** (the one containing `manifest.json`):
-   - Chrome/Edge/Brave/Thorium: `chrome://extensions` → enable developer
-     mode → *Load unpacked* → pick that folder.
-   - Firefox: `about:debugging` → *Load temporary add-on* → any file inside
-     it. (Firefox temporary add-ons vanish on browser restart — reload the
-     folder at the start of each session.)
-4. **Use it** — pin the extension; the popup shows **Connected** while the
-   service runs. On any video page, click it → *Open in Local Media
-   Downloader*: the dashboard opens with the URL pre-filled. Finished media
-   lands in `~/Downloads/Local Media Downloader/`.
-
-No Python, Node, FFmpeg or terminal needed — the bundle carries Deno,
-FFmpeg/FFprobe and the dashboard inside. The app's database and logs live in
-`%APPDATA%\Local Media Downloader`; uninstalling removes that data too.
-(Publishing to the Chrome Web Store is deliberately out of scope: it requires
-a one-time developer fee.)
-
-### Downloading a video
-
-1. **Resolve** — paste a URL (or use the extension, below) and resolve it to
-   see title, duration and available formats.
-2. **Create the job** — pick an intent (e.g. *best available video*, an audio
-   MP3, or a preset) and submit. Adjust trim/resize/crop/codec options if you
-   need them.
-3. **Watch it run** — the Jobs view shows live progress, stage
-   (download → process → validate → commit) and a cancel button while active.
-4. **Collect the file** — finished media lands in
-   `~/Downloads/Local Media Downloader/` by default. Organize it with
-   `flat` / `by_extractor` / `by_date` output rules (Settings or
-   `LMD_OUTPUT_RULE`).
-
-### The browser extension
-
-From a release download:
-
-- **Chrome/Edge/Brave:** download `LocalMediaDownloader-extension-<version>.zip`,
-  unzip it, open `chrome://extensions`, enable developer mode, choose
-  *Load unpacked*, and pick the folder containing `manifest.json`.
-- **Firefox:** download `LocalMediaDownloader-extension-firefox-<version>.xpi`,
-  open `about:addons`, choose *Install Add-on From File…*, and pick the file.
-  Releases ship a Mozilla-signed XPI when AMO signing is configured. An
-  `-unsigned.xpi` artifact is for development only: stock Firefox refuses
-  unsigned extensions permanently (LibreWolf accepts them with
-  `xpinstall.signatures.required=false`, or use *Load Temporary Add-on* in
-  `about:debugging`, which does not survive a restart).
-
-From source (development): `pnpm build` already built it — load
-`apps/extension/dist` the same way (unpacked in Chromium,
-*Load Temporary Add-on* → `apps/extension/dist/manifest.json` in Firefox).
-
-1. Pin it. The popup shows **Connected** when the service is running.
-2. On any video page, click the extension → *Open in Local Media Downloader*:
-   the dashboard opens with Resolve pre-filled with that URL.
-
-Compatibility verified so far: Chromium (Chrome/Edge/Brave/Thorium class) and
-LibreWolf. Stock Firefox follows the same signed-XPI path but is marked below
-as expected, not yet verified.
-
-The extension only ever talks to `127.0.0.1`/`localhost` — its permission set
-is `activeTab` + `storage`, nothing else.
+For the extension from source, load `apps/extension/dist` the same way as
+above (unpacked in Chromium; in Firefox use *Load Temporary Add-on* →
+`apps/extension/dist/manifest.json`).
 
 ## Where things live
 
@@ -148,10 +213,6 @@ is `activeTab` + `storage`, nothing else.
 | `~/Downloads/Local Media Downloader/` | Final media files (override: `LMD_OUTPUT_ROOT`) |
 | `./data/` (or `LMD_DATA_DIR`) | `app.db`, job temp folders, cache, logs — the installed app uses `%APPDATA%\Local Media Downloader` instead |
 | `./apps/web/dist` | Dashboard build served by the API |
-
-Retention defaults (tunable in Settings or via env): source URLs are redacted
-after **7 days** (a SHA-256 hash remains for dedupe), job history is kept
-**30 days**, temporary job folders are cleaned after **24 hours**.
 
 ## Configuration
 
@@ -176,6 +237,8 @@ Every value is an environment variable prefixed with `LMD_`; the important ones:
 | Symptom | Meaning / fix |
 |---|---|
 | Extension says **Offline** | Service not running (is the console window open?), or a different port — set the address in the popup's service settings. The first health check after startup can take a few seconds while tools are detected. |
+| Extension icon/popup missing after installing from a release | Wrong artifact or folder: Chromium loads the **extracted folder containing `manifest.json`** (not the ZIP), Firefox installs the **`.xpi` file** (not the ZIP) via *Install Add-on From File…*. |
+| Firefox rejects the `.xpi` as unsigned/corrupt | You downloaded an `-unsigned.xpi` on stock Firefox, which refuses unsigned add-ons. Use the signed `…-firefox-<version>.xpi`; unsigned builds are development-only (see the extension section). |
 | `UNSUPPORTED_SOURCE` | The site or URL is not supported by the extractor. |
 | `TOOL_OUTDATED` | The site changed and yt-dlp needs an update: `uv sync --upgrade-package yt-dlp` then restart. Installed from a release? Download the latest installer instead — it ships a current yt-dlp. |
 | `SOURCE_UNAVAILABLE` | The video is gone, private, or the site refused this IP for that post — retry later or from another network. |
@@ -245,3 +308,9 @@ data/               Runtime data (git-ignored): app.db, jobs, cache, logs
 - `PRODUCT.md` — product truth and principles (drives the design tooling)
 - `DESIGN.md` — visual system (normative tokens, named rules, components)
 - `THIRD_PARTY_NOTICES.md` — bundled third-party components
+
+## License
+
+Local Media Downloader is licensed under the **Apache License 2.0**.
+Bundled third-party components keep their own licenses — see
+`THIRD_PARTY_NOTICES.md`.

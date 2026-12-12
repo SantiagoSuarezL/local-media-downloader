@@ -30,6 +30,36 @@
 
 ## Reglas activas
 
+### Regla de Oro 17.17 [CLI / consola]: todo print de arranque pensado para una consola Windows va con UTF-8 reconfigurado y flush explícito
+
+**Error (Sesión 39, banner Braille de arranque):** dos tropiezos seguidos al imprimir el arte. (a) `UnicodeEncodeError: 'charmap' codec can't encode` — la consola Windows por defecto es cp1252 y el Braille (U+2800–U+28FF) no existe ahí; le pasó primero al script generador temporal. (b) Con stdout redirigido a archivo, el banner no aparecía en absoluto pese a que el server arrancaba y respondía health: Python bufferiza stdout por bloques cuando no es tty, el arte (~2–3 KB < buffer) nunca se vaciaba y el kill del proceso lo perdía.
+
+**Root Cause:** son dos propiedades distintas del stdout de Windows/Python: la codificación por defecto no es UTF-8, y el buffering por línea solo aplica a tty — a un pipe/archivo el primer flush recién ocurre al llenar el buffer o al cerrar el proceso limpiamente (un kill lo pierde).
+
+**Solución:** `_ensure_utf8_output()` en `__main__.py` reconfigura stdout/stderr a UTF-8 (`errors="replace"`, best-effort con `contextlib.suppress` para streams sin `reconfigure`) antes del primer print, y los prints de arranque (banner + línea de estado) llevan `flush=True`. Verificado en runtime robando stdout: sin flush el archivo salía vacío; con flush, 27 líneas Braille puras + estado, y `--verbose` conserva los logs completos. Detalle de la misma sesión: el nivel silenciado del arranque normal se propaga al worker por `LMD_LOG_LEVEL` porque `create_app()` reconstruye `Settings.from_env()` en ese proceso.
+
+**Regla de Oro:** *Todo texto que el proceso principal imprime para una consola Windows (banner, estado, errores) va después de reconfigurar la salida a UTF-8 y con `flush=True`: un print sin flush a un stdout redirigido es un print que no existe hasta que el buffer se llene o el proceso cierre bien — y un kill se lo lleva.*
+
+### Regla de Oro 17.16 [CI / herramientas externas]: un asset de una release rolling nunca se hardcodea — se resuelve por la API el día del build
+
+**Error (Sesión 39, runs de release y CI de v0.1.4):** 404 Not Found al descargar FFmpeg en `release.yml` y en ambos jobs de `ci.yml` — el zip `ffmpeg-n9.0-latest-win64-gpl-9.0.zip` (y su par linux64) ya no existía en BtbN/FFmpeg-Builds.
+
+**Root Cause:** el tag `latest` de BtbN es una release rolling: al publicar assets nuevos (`n9.1`, `master`), los versionados viejos (`n9.0`) se dropean. Todo workflow que construye la URL de descarga por nombre hardcodeado muere sin ningún cambio en el repo — pasó dos veces (release primero, CI después) porque la corrección inicial no se propagó al otro workflow.
+
+**Solución:** resolver el asset vía `releases/tags/latest` usando `browser_download_url`: preferir `ffmpeg-master-latest-<plataforma>-gpl`, con fallback al `ffmpeg-n*-latest-<plataforma>-gpl-*` de versión más alta (conserva la clase ≥9.x que exige el demuxer WebP, Regla 17.3), y fallar explícito si no hay ninguno. Misma resolución en `release.yml` (win64) y en `ci.yml` (linux64 vía Python stdlib + descubrimiento del dir extraído; win64 vía pwsh). Verificado contra la API real en ambos sabores.
+
+**Regla de Oro:** *Si una herramienta externa publica una release rolling, el workflow resuelve el asset por la API el día del build (preferido + fallback a la línea estable más alta) — un nombre de asset hardcodeado es un 404 con fecha de vencimiento desconocida, y hay que buscarlo en TODOS los workflows que descargan la herramienta, no solo en el que falló primero.*
+
+### Regla de Oro 17.15 [Extensión / packaging]: el ZIP de una extensión nace POSIX o no nace — Compress-Archive en Windows rompe Firefox en silencio
+
+**Error (Sesión 39, reporte del usuario en LibreWolf con v0.1.2):** el XPI se instalaba "posiblemente dañado"; forzando la instalación, el popup devolvía `moz-extension://…/src/popup/index.html` no encontrado y los íconos no aparecían — con todos los archivos presentes en el dist. El arreglo manual con `web-ext build` funcionó de una.
+
+**Root Cause:** tres capas. (1) El manifiesto declaraba solo `background.service_worker`: Firefox no soporta esa clave en MV3 (MDN, bug 1573659) y sin `browser_specific_settings.gecko.id` la instalación permanente falla. (2) El release zipeaba con `Compress-Archive` en Windows, que escribe entradas con separadores `\`; Firefox busca rutas POSIX y no las encuentra. `tar -tf` normaliza los nombres y lo esconde — y `zipfile` al LEER en Windows también reescribe `\`→`/`, así que ni un validador ingenuo basado en `ZipInfo` lo detecta. (3) Un XPI sin firmar no se instala permanente en Firefox stock (solo con `xpinstall.signatures.required=false` o como temporal).
+
+**Solución:** manifiesto único con el patrón cross-browser de MDN (`background.scripts` + `service_worker` juntos: Chrome ≥121 usa el service worker e ignora `scripts`; Firefox usa `scripts`), Gecko ID estable `local-media-downloader@chommclitos.dev` con `data_collection_permissions.required: ["browsingActivity"]` anidado bajo `gecko` (sin `strict_min_version`), `web-ext` como devDependency para lint/build/sign (`--channel=unlisted` condicional a los secrets AMO; si firma y falla, el run falla — el unsigned jamás sustituye en silencio) y `packaging/validate_extension.py`, que lee los nombres del directorio central CRUDO del ZIP + test de regresión con un ZIP malo construido byte a byte. Verificado: `web-ext lint` 0 errores (1 warning esperado `BACKGROUND_SERVICE_WORKER_IGNORED`); AMO aprobó y la XPI firmada 0.1.4 se instaló correctamente (confirmado por el usuario).
+
+**Regla de Oro:** *Un artefacto de extensión se genera con una herramienta multiplataforma que escriba entradas POSIX (`web-ext build`) y se valida leyendo los nombres CRUDOS del ZIP, nunca a través de una capa que normalice separadores. En MV3 cross-browser, `scripts` y `service_worker` van juntos en un solo manifiesto, el ID de Gecko es permanente desde el primer firmado, y "unsigned" se rotula como desarrollo — jamás se presenta un sustituto silencioso de un artefacto firmado que falló.*
+
 ### Regla de Oro 17.14 [Jobs / estado]: el éxito terminal limpia el error — una fila COMPLETED nunca reporta una falla vieja
 
 **Error (Sesión 38, reporte del usuario con la app instalada v0.1.1):** un job COMPLETED al 100% con su .mp3 en disco mostraba `SOURCE_UNAVAILABLE` en Job details. El archivo estaba bien; el error era rancio.

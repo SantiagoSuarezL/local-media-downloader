@@ -98,14 +98,34 @@ Formato de cada entrada: fecha, target/módulo, observación, hipótesis, estado
   (Thorium expone la API `chrome.*`), **rama Firefox sin probar**. Tampoco se
   recorrieron el resto de las funcionalidades (ajustes, diagnósticos, batch,
   historial, priority, presets/stickers, advanced processing).
-  *Estado:* **parcialmente resuelto** — la clase Chromium queda verificada en la
-  práctica. Resta la clase Firefox y el camino SSE/cookie por observación directa
-  (MV3 está soportado en Firefox 109+, pero el bridge y el build de
-  `apps/extension` son específicos del browser).
-  *Acción:* cuando el usuario pueda, repetir con `apps/extension/dist` compilado en
-  Firefox contra el servicio real y observar el progreso en vivo para confirmar (3).
+  *Estado:* **instalación resuelta, observación casi cerrada** — la clase Chromium
+  queda verificada en la práctica y, desde la Sesión 39, la XPI firmada 0.1.4
+  (AMO unlisted, ID Gecko estable, Regla 17.15) se instaló correctamente en Firefox
+  según el usuario: la rama Firefox del bridge quedó ejercitada. Resta solo la
+  confirmación por observación directa del camino SSE/cookie (ítem 3) y recorrer
+  el resto de la UI en Firefox.
+  *Acción:* cuando el usuario pueda, observar el progreso en vivo en Firefox contra
+  el servicio real para confirmar (3) y terminar el recorrido de UI.
   Si el SSE fallara por cookie en Firefox, se corrige y se promueve a Regla de Oro;
   si todo pasa, esta observación se archiva en `observations_archive.md`.
+
+- **2026-12-12 — El FFmpeg de CI y del bundle flota con `master-latest` de BtbN.**
+  Target `.github/workflows/ci.yml` + `release.yml`.
+  Desde la Sesión 39 los assets se resuelven por la API de BtbN (preferido
+  `master-latest-<plataforma>-gpl`, fallback al mayor `n*`): la versión de FFmpeg
+  contra la que corren los tests —y la que lleva el bundle publicado— cambia sin
+  ningún bump en este repo.
+  *Hipótesis:* `master-latest` se mantiene por encima de la clase 9.x que exigen el
+  demuxer WebP (Regla 17.3) y `libsvtav1`, así que el drift es benigno; pero un
+  master roto pondría CI en rojo sin cambio alguno acá (el fallback solo aplica si
+  el asset *falta*, no si viene roto).
+  *Estado:* abierto — monitorear.
+  *Acción:* ninguna todavía; si un master-latest rompe CI, pinchar el asset `n*`
+  vigente del momento en ambos workflows y dejar la salvedad en la Regla 17.16.
+
+- **2026-12-12 — Render del banner Braille según fuente de consola: CERRADA.**
+  El usuario confirmó visualmente el leopardo desde `Start-LMD.bat` (Sesión 39);
+  detalle completo en `observations_archive.md`, blindado por la Regla de Oro 17.17.
 
   (La observación anterior del `.gitignore` heredado se cerró en Fase 8 y vive en
   `observations_archive.md`, blindada por la Regla de Oro 8.1.)

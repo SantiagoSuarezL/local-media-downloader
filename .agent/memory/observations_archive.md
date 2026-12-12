@@ -46,3 +46,12 @@
   `/target/`, `/dist/`, `/tmp/`, `/temp/`, `/cover/`, `/coverage/`, etc.);
   `apps/web/dist/` y `apps/extension/dist/` siguen ignorados por líneas explícitas.
   Blindado en código + Regla de Oro 8.1.
+- **2026-12-12 — El render del banner Braille depende de la fuente de la consola del usuario.**
+  Target: arranque normal del exe/servicio (`__main__` + `banner.BANNER_ART`).
+  El texto viaja UTF-8 correcto (verificado a nivel bytes: 27 líneas Braille
+  puras, ancho máx. 57 ≤ 76), pero que se *dibuje* depende de los glifos de la
+  fuente activa: Windows Terminal/Cascadia debería renderizarlo; el conhost
+  legacy con fuentes raster puede mostrar cuadritos.
+  *Hipótesis:* si se ven cuadritos, es la fuente, no el encoding.
+  *Estado:* **resuelta 2026-12-12** — el usuario confirmó visualmente el leopardo
+  desde `Start-LMD.bat` en su terminal (Sesión 39). Blindado por la Regla de Oro 17.17.

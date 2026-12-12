@@ -12,15 +12,19 @@
 
 ## ÚLTIMA SESIÓN (detalle completo)
 
-`Sesión 38 — 2026-10-10 — opencode/muse-spark vía OpenCode (PowerShell/Windows)`
+`Sesión 39 — 2026-12-12 — Muse Ember 1.1 Free vía OpenCode (PowerShell/Windows)`
 
-- **Reporte del usuario (app instalada v0.1.1):** job COMPLETED al 100% con su .mp3 en disco pero mostrando `SOURCE_UNAVAILABLE` en Job details. Causa: error rancio — el job falló una vez (transitorio) y el reintento automático completó (Attempts: 1), pero `transition()` con `COALESCE` solo podía SETEAR errores, nunca limpiarlos; `reset_for_retry` (manual) sí limpiaba, la vía automática no.
-- **Fix en `jobs.transition()`:** `CASE WHEN target = COMPLETED THEN NULL` para error_code/message — invariante centralizada; solo COMPLETED limpia (FAILED/CANCELLED conservan, el retry manual los lee). +2 tests en `test_jobs.py` (COMPLETED limpia tras RETRY_WAIT con error; CANCELLED conserva). Sin cambio frontend (la caja se muestra iff `error_code`, ahora nulo). **Regla 17.14.**
-- **Bump 0.1.2** (11 archivos + `uv.lock`; `test_app.py` robusto a `__version__`, `test_package.py` pin intencional). Gates: pytest 27 incl. nuevos, ruff/pyright/prettier verdes. **Resultado: v0.1.2 publicado** — run verde, instalador + zip extensión.
+- **Extensión Firefox rota en v0.1.2 (reporte del usuario en LibreWolf):** manifiesto solo-`service_worker` sin Gecko ID + ZIP de `Compress-Archive` con entradas `\` que Firefox no resuelve. Fix Modalidad A: manifiesto único `scripts`+`service_worker` (patrón MDN), ID `local-media-downloader@chommclitos.dev`, `data_collection_permissions.browsingActivity` anidado (sin `strict_min_version`), `web-ext` 10.9.0 devDep (lint 0 errores/1 warning esperado) + validador de directorio central crudo (`packaging/validate_extension.py`, 9 tests) + firma AMO `unlisted` condicional a secrets en `release.yml`. AMO aprobó 0.1.3 y la XPI firmada se instaló OK (usuario). Commit `2cf58f6`. **Regla 17.15.**
+- **FFmpeg 404 por dónde mires:** BtbN dropeó el asset `n9.0` de su rolling `latest` → 404 en release y después en CI. Resolución por API en ambos workflows y OS (master-latest preferido, fallback mayor `n*`; ubuntu descubre el `bin/` extraído). Commits `db4b016` (release) y `7c2fa1a` (CI + bump 0.1.4, para no duplicar la versión AMO ya registrada por el dispatch). **Regla 17.16.**
+- **v0.1.4 publicado:** CI verde en main → tag anotado `v0.1.4` en `7c2fa1a` → Release run `48929353370` success, verificado con `gh`: instalador + zip Chromium + **XPI firmada 0.1.4** + SHA256SUMS. Gates de la sesión: pytest 580, Vitest 121+28, ruff/pyright/eslint/tsc verdes.
+- **README reescrito para lector nuevo** (pendiente de commit a pedido del usuario): ruta instalador primero, extensión Chromium vs Firefox separadas con pasos de instalación/actualización, uso diario, privacidad, fuente/dev al final. Queda señalado que falta el archivo `LICENSE` en raíz (la Apache-2.0 consta en `THIRD_PARTY_NOTICES.md`).
+- **Banner Braille de arranque (tarea posterior al protocolo, también pendiente de commit):** arte Unicode (U+2800–U+28FF) desde foto de leopardo de las nieves —recorte al sujeto, 52 cols con compensación 2×4, gamma + Floyd–Steinberg para terminal oscura— como constante `BANNER_ART` en `banner.py` (imagen y generador temporarios borrados). Arranque normal (sin `--verbose`, flag nuevo): INFO silenciado en Granian y API (nivel propagado al worker vía entorno porque `create_app` reconstruye settings desde env), stdout/stderr a UTF-8 seguro, banner + líneas de estado con flush. Verificado en runtime en ambos modos (health real; `--verbose` conserva logs completos) y confirmado visualmente por el usuario desde `Start-LMD.bat`.
 
 ---
 
 ## HISTORIAL RELEVANTE (comprimido, detalle completo en session_log_archive.md)
+
+- `Sesión 38 — 2026-10-10` — Job COMPLETED mostraba error rancio (`SOURCE_UNAVAILABLE` de un intento previo): `transition()` solo seteaba errores vía COALESCE, nunca los limpiaba; fix `CASE WHEN COMPLETED THEN NULL` + tests, **v0.1.2 publicado** (Regla 17.14).
 
 - `Sesión 37 — 2026-10-10` — Reporte app instalada: probes/descargas frozen booteaban servidores anidados (Offline + check lento) → dispatch `-m` por runpy + extractores en el spec (1752/1752 = dev, cold /health 2.2 s) + v0.1.1 publicado (Regla 17.13).
 
